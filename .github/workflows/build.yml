@@ -39,7 +39,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nasm
+          sudo apt-get install -y --no-install-recommends nasm wine64
           pip install --user meson
 
       - name: Install llvm-mingw (mstorsjo latest ucrt ubuntu x86_64)
@@ -75,11 +75,19 @@ jobs:
           # 应只出现系统库（KERNEL32/USER32/... 与 api-ms-win-crt-* 前缀），
           # 出现 libc++/libunwind/libwinpthread/libmpv-2 之类即为静态链接失败。
 
-      # GitHub runner 预装 wine；失败不阻塞构建，只作运行性冒烟提示
-      - name: Smoke test (wine)
+      # wine 冒烟：只验证 exe 能被 loader 加载并执行最短路径；
+      # 失败不阻塞构建，只作提示。
+      - name: Smoke test (wine, non-fatal)
         run: |
-          wine artifact/mpv.exe --no-config --version || \
-            echo "::warning::wine smoke test failed (non-fatal)"
+          # 跳过 mono/gecko 下载提示，静默初始化 wine prefix
+          export WINEDLLOVERRIDES='mscoree,mshtml='
+          WINEDEBUG=-all wine wineboot --init >/dev/null 2>&1 || true
+
+          if wine artifact/mpv.exe --no-config --version; then
+            echo "wine smoke test: OK"
+          else
+            echo "::warning::wine smoke test failed (non-fatal)，原因见上方 wine 输出"
+          fi
 
       - name: Upload mpv
         uses: actions/upload-artifact@v4
